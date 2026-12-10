@@ -1,0 +1,275 @@
+{
+  "info": {
+    "name": "Principal Payment Adapter",
+    "description": "API collection for Principal Payment Adapter (:8080) and Mock Principal (:8081). Includes automatic HMAC-SHA256 signing for callbacks and automatic transactionId capture.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "adapterBaseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "mockBaseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "apiToken",
+      "value": "test-token-001"
+    },
+    {
+      "key": "callbackSecret",
+      "value": "development-secret-change-me"
+    },
+    {
+      "key": "billId",
+      "value": "BILL-001"
+    },
+    {
+      "key": "amount",
+      "value": "60000"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "pay-001"
+    },
+    {
+      "key": "transactionId",
+      "value": "TRX-001"
+    },
+    {
+      "key": "eventId",
+      "value": "EVT-001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Payment Adapter",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{adapterBaseUrl}}/healthz",
+              "host": ["{{adapterBaseUrl}}"],
+              "path": ["healthz"]
+            }
+          }
+        },
+        {
+          "name": "Create Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "try {",
+                  "  const data = pm.response.json();",
+                  "  if (data && data.transactionId) {",
+                  "    pm.collectionVariables.set('transactionId', data.transactionId);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"billId\": \"{{billId}}\",\n  \"amount\": {{amount}}\n}"
+            },
+            "url": {
+              "raw": "{{adapterBaseUrl}}/payments",
+              "host": ["{{adapterBaseUrl}}"],
+              "path": ["payments"]
+            }
+          }
+        },
+        {
+          "name": "Retry Pending Payment",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{adapterBaseUrl}}/internal/payments/{{transactionId}}/retry",
+              "host": ["{{adapterBaseUrl}}"],
+              "path": ["internal", "payments", "{{transactionId}}", "retry"]
+            }
+          }
+        },
+        {
+          "name": "Principal Callback (Auto HMAC-SHA256)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const secret = pm.collectionVariables.get('callbackSecret');",
+                  "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                  "const sig = CryptoJS.HmacSHA256(rawBody, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: sig });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "",
+                "description": "Computed automatically by Pre-request Script"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"reference\": \"{{transactionId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": {{amount}}\n}"
+            },
+            "url": {
+              "raw": "{{adapterBaseUrl}}/callbacks/principal",
+              "host": ["{{adapterBaseUrl}}"],
+              "path": ["callbacks", "principal"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mock Principal (Dev Only)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mockBaseUrl}}/healthz",
+              "host": ["{{mockBaseUrl}}"],
+              "path": ["healthz"]
+            }
+          }
+        },
+        {
+          "name": "Process Payment (Direct Mock Call)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"{{transactionId}}\",\n  \"billId\": \"{{billId}}\",\n  \"amount\": {{amount}}\n}"
+            },
+            "url": {
+              "raw": "{{mockBaseUrl}}/principal/payments",
+              "host": ["{{mockBaseUrl}}"],
+              "path": ["principal", "payments"]
+            }
+          }
+        },
+        {
+          "name": "Admin - Set Scenario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"TIMEOUT_AFTER_RECORD\",\n  \"delayMs\": 3000,\n  \"afterTimeoutStatus\": \"SUCCESS\"\n}"
+            },
+            "url": {
+              "raw": "{{mockBaseUrl}}/mock/admin/scenario",
+              "host": ["{{mockBaseUrl}}"],
+              "path": ["mock", "admin", "scenario"]
+            },
+            "description": "Supported modes: NORMAL, IMMEDIATE_SUCCESS, IMMEDIATE_FAILED, PENDING, TIMEOUT_AFTER_RECORD, DELAYED_RESPONSE"
+          }
+        },
+        {
+          "name": "Admin - Resolve Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUCCESS\"\n}"
+            },
+            "url": {
+              "raw": "{{mockBaseUrl}}/mock/admin/payments/{{transactionId}}/resolve",
+              "host": ["{{mockBaseUrl}}"],
+              "path": ["mock", "admin", "payments", "{{transactionId}}", "resolve"]
+            }
+          }
+        },
+        {
+          "name": "Admin - Send Signed Callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"reference\": \"{{transactionId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": {{amount}},\n  \"count\": 1\n}"
+            },
+            "url": {
+              "raw": "{{mockBaseUrl}}/mock/admin/callbacks/send",
+              "host": ["{{mockBaseUrl}}"],
+              "path": ["mock", "admin", "callbacks", "send"]
+            }
+          }
+        },
+        {
+          "name": "Admin - List Mock Payments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mockBaseUrl}}/mock/admin/payments",
+              "host": ["{{mockBaseUrl}}"],
+              "path": ["mock", "admin", "payments"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
