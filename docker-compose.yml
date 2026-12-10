@@ -1,0 +1,82 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-payment_db}
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payment_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payment_db?sslmode=disable
+    command: ["/app/migrate", "-direction=up", "-path=file:///app/migrations", "-seed=/app/scripts/seed.sql"]
+    restart: "no"
+
+  mock-principal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      MOCK_PRINCIPAL_PORT: ${MOCK_PRINCIPAL_PORT:-8081}
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payment_db?sslmode=disable
+      MOCK_DATABASE_URL: postgres://postgres:postgres@postgres:5432/payment_db?sslmode=disable
+      CALLBACK_SECRET: ${CALLBACK_SECRET:-development-secret-change-me}
+      CALLBACK_TARGET_URL: http://api:8080/callbacks/principal
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+    ports:
+      - "8081:8081"
+    command: ["/app/mock-principal"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mock-principal:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_PORT: ${APP_PORT:-8080}
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payment_db?sslmode=disable
+      MOCK_DATABASE_URL: postgres://postgres:postgres@postgres:5432/payment_db?sslmode=disable
+      PRINCIPAL_BASE_URL: http://mock-principal:8081
+      PRINCIPAL_TIMEOUT: ${PRINCIPAL_TIMEOUT:-2s}
+      CALLBACK_SECRET: ${CALLBACK_SECRET:-development-secret-change-me}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+    ports:
+      - "8080:8080"
+    command: ["/app/api"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
