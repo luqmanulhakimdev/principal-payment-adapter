@@ -13,28 +13,10 @@ import (
 	"time"
 
 	"github.com/luqmanul/principal-payment-adapter/internal/domain"
+	"github.com/luqmanul/principal-payment-adapter/internal/repositories"
 )
 
-// PaymentRequest is the payload sent to Mock Principal's POST /principal/payments endpoint.
-type PaymentRequest struct {
-	Reference string `json:"reference"`
-	BillID    string `json:"billId"`
-	Amount    int64  `json:"amount"`
-}
-
-// PaymentResponse is the response returned by Mock Principal.
-type PaymentResponse struct {
-	Reference string `json:"reference"`
-	Status    string `json:"status"`
-	Amount    int64  `json:"amount"`
-}
-
-// Client communicates with the Mock Principal HTTP service.
-type Client interface {
-	SubmitPayment(ctx context.Context, reference, billID string, amount int64) (*PaymentResponse, []byte, error)
-}
-
-// HTTPClient implements Client over HTTP/JSON.
+// HTTPClient implements repositories.PrincipalClient over HTTP/JSON.
 type HTTPClient struct {
 	baseURL    string
 	httpClient *stdhttp.Client
@@ -51,8 +33,8 @@ func NewHTTPClient(baseURL string, timeout time.Duration) *HTTPClient {
 }
 
 // SubmitPayment sends a payment request to Mock Principal and returns the parsed response and raw body.
-func (c *HTTPClient) SubmitPayment(ctx context.Context, reference, billID string, amount int64) (*PaymentResponse, []byte, error) {
-	reqBody, err := json.Marshal(PaymentRequest{
+func (c *HTTPClient) SubmitPayment(ctx context.Context, reference, billID string, amount int64) (*repositories.PrincipalPaymentResponse, []byte, error) {
+	reqBody, err := json.Marshal(repositories.PrincipalPaymentRequest{
 		Reference: reference,
 		BillID:    billID,
 		Amount:    amount,
@@ -104,7 +86,7 @@ func (c *HTTPClient) SubmitPayment(ctx context.Context, reference, billID string
 		}
 	}
 
-	var parsed PaymentResponse
+	var parsed repositories.PrincipalPaymentResponse
 	if err := json.Unmarshal(rawBody, &parsed); err != nil {
 		return nil, rawBody, &domain.AppError{
 			Code:       domain.ErrPrincipalError.Code,

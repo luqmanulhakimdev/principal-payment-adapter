@@ -9,14 +9,13 @@ import (
 	"github.com/luqmanul/principal-payment-adapter/internal/domain"
 	"github.com/luqmanul/principal-payment-adapter/internal/pkg/idempotency"
 	"github.com/luqmanul/principal-payment-adapter/internal/repositories"
-	httprepo "github.com/luqmanul/principal-payment-adapter/internal/repositories/http"
 )
 
 // PaymentService orchestrates payment creation, idempotency, principal submission, and retries.
 type PaymentService struct {
 	billRepo        repositories.BillRepository
 	paymentRepo     repositories.PaymentRepository
-	principalClient httprepo.Client
+	principalClient repositories.PrincipalClient
 	logger          *slog.Logger
 }
 
@@ -24,7 +23,7 @@ type PaymentService struct {
 func NewPaymentService(
 	billRepo repositories.BillRepository,
 	paymentRepo repositories.PaymentRepository,
-	principalClient httprepo.Client,
+	principalClient repositories.PrincipalClient,
 	logger *slog.Logger,
 ) *PaymentService {
 	return &PaymentService{

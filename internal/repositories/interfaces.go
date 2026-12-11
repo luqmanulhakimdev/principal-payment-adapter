@@ -71,3 +71,22 @@ type PaymentRepository interface {
 	ApplyStatusTransition(ctx context.Context, params StatusTransitionParams) (*TransitionResult, error)
 	ProcessCallback(ctx context.Context, params ProcessCallbackParams) (*CallbackProcessResult, error)
 }
+
+// PrincipalPaymentRequest is the payload sent to Mock Principal's POST /principal/payments endpoint.
+type PrincipalPaymentRequest struct {
+	Reference string `json:"reference"`
+	BillID    string `json:"billId"`
+	Amount    int64  `json:"amount"`
+}
+
+// PrincipalPaymentResponse is the response returned by Mock Principal.
+type PrincipalPaymentResponse struct {
+	Reference string `json:"reference"`
+	Status    string `json:"status"`
+	Amount    int64  `json:"amount"`
+}
+
+// PrincipalClient communicates with the Mock Principal HTTP service.
+type PrincipalClient interface {
+	SubmitPayment(ctx context.Context, reference, billID string, amount int64) (*PrincipalPaymentResponse, []byte, error)
+}
